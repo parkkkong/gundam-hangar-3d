@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>18m Gundam Hangar — Interactive 3D Launch Bay</title>
+<meta name="description" content="Blender 4.5.9 LTS (RTX 5090 OptiX) + Three.js 인터랙티브 18m 건담 격납고 3D 출격 시퀀스. 마우스 회전, 휠 줌, WASD FPS 탐험 지원." />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="18m Gundam Hangar — Interactive 3D Launch Bay" />
+<meta property="og:description" content="브라우저에서 직접 들어가 탐험하는 18m 하이디테일 건담 격납고 3D (출격 이륙 시퀀스 · FPS 자유비행 지원)" />
+<meta property="og:image" content="https://parkkkong.github.io/gundam-hangar-3d/preview.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0b1017; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #e2e8f0; user-select: none; }
+  #canvas-host { position: fixed; inset: 0; cursor: grab; }
+  #canvas-host:active { cursor: grabbing; }
+  .hud-top { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; pointer-events: none; z-index: 10; }
+  .hud-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; pointer-events: auto; }
+  .btn { padding: 6px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 600; border: 1px solid rgba(255,255,255,0.16); background: rgba(10,14,22,0.65); color: #cbd5e1; backdrop-filter: blur(8px); cursor: pointer; transition: all 0.15s; display: inline-flex; align-items: center; gap: 4px; }
+  .btn:hover { background: rgba(20,28,42,0.85); color: #fff; }
+  .btn.active-pink { background: rgba(255,92,138,0.28); border-color: rgba(255,92,138,0.65); color: #fff; }
+  .btn.active-green { background: rgba(16,185,129,0.32); border-color: rgba(52,211,153,0.75); color: #d1fae5; }
+  .btn.active-sky { background: rgba(14,165,233,0.32); border-color: rgba(56,189,248,0.75); color: #e0f2fe; }
+  .btn.active-cyan { background: rgba(6,182,212,0.28); border-color: rgba(34,211,238,0.7); color: #cffafe; }
+  .badge { padding: 5px 9px; border-radius: 6px; font-size: 11px; font-family: ui-monospace, SFMono-Regular, monospace; background: rgba(8,47,73,0.78); border: 1px solid rgba(56,189,248,0.45); color: #bae6fd; backdrop-filter: blur(8px); }
+  .hud-bottom { position: fixed; bottom: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; pointer-events: none; z-index: 10; font-size: 10.5px; font-family: ui-monospace, SFMono-Regular, monospace; color: rgba(203,213,225,0.92); }
+  .pill { padding: 5px 9px; border-radius: 6px; background: rgba(10,14,22,0.62); border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(8px); }
+  #crosshair { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none; z-index: 9; }
+  #crosshair div { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid rgba(52,211,153,0.85); background: rgba(52,211,153,0.25); box-shadow: 0 0 8px rgba(34,255,136,0.75); }
+  #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(11,16,23,0.95); z-index: 20; font-size: 13px; color: #e2e8f0; }
+  .spinner { width: 32px; height: 32px; border: 2.5px solid #34d399; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  .bar-wrap { width: 220px; height: 6px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; }
+  #loading-bar { width: 4%; height: 100%; background: linear-gradient(90deg, #34d399, #38bdf8); transition: width 0.15s; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+  <div id="canvas-host"></div>
+
+  <div class="hud-top">
+    <div class="hud-group">
+      <button id="btn-orbit" class="btn active-pink">🔄 Orbit 회전</button>
+      <button id="btn-fps" class="btn">🎮 FPS 탐험 시작</button>
+      <button id="btn-fps-style" class="btn" style="display:none;color:#fde68a">🚀 자유 비행</button>
+      <button id="btn-launch" class="btn active-sky">🚀 출격 이륙</button>
+      <button id="btn-idle" class="btn">🤖 대기</button>
+      <span id="phase-badge" class="badge" style="display:none"></span>
+    </div>
+    <div class="hud-group">
+      <button id="btn-p1" class="btn">1 정비사</button>
+      <button id="btn-p2" class="btn">2 캣워크</button>
+      <button id="btn-p3" class="btn">3 클로즈업</button>
+      <button id="btn-p4" class="btn">4 리셋</button>
+      <button id="btn-fs" class="btn">⛶ 전체화면</button>
+    </div>
+  </div>
+
+  <div id="crosshair"><div></div></div>
+
+  <div class="hud-bottom">
+    <span id="controls-hint" class="pill">좌드래그 회전 · 휠 줌아웃/인 · 우드래그 이동 · 1~4 시점 · [🎮 FPS 탐험 시작]으로 진입</span>
+    <span id="mesh-stats" class="pill">GUNDAM HANGAR 3D</span>
+  </div>
+
+  <div id="loading">
+    <div class="spinner"></div>
+    <div id="loading-text">18m 건담 격납고 3D 모델 로딩 중...</div>
+    <div class="bar-wrap"><div id="loading-bar"></div></div>
+  </div>
+
+  <script src="./viewer.js"></script>
+  <script>
+    window.addEventListener("DOMContentLoaded", () => window.initMechaHangarWeb("./gundam_hangar.glb"));
+  </script>
+</body>
+</html>
